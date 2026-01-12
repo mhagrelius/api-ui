@@ -1297,6 +1297,8 @@ class ApiUiWindow(Adw.ApplicationWindow):
         if not self.current_project:
             return
 
+        project = self.current_project  # Capture for closures
+
         dialog = Adw.PreferencesDialog()
         dialog.set_title("Project Settings")
 
@@ -1309,12 +1311,12 @@ class ApiUiWindow(Adw.ApplicationWindow):
 
         # Name row
         name_row = Adw.EntryRow(title="Name")
-        name_row.set_text(self.current_project.name)
+        name_row.set_text(project.name)
         general_group.add(name_row)
 
         # Base URL row
         url_row = Adw.EntryRow(title="Base URL")
-        url_row.set_text(self.current_project.base_url)
+        url_row.set_text(project.base_url)
         general_group.add(url_row)
 
         # Danger zone
@@ -1329,7 +1331,7 @@ class ApiUiWindow(Adw.ApplicationWindow):
         danger_group.add(delete_row)
 
         def on_delete(btn):
-            self.current_project.delete(self.conn)
+            project.delete(self.conn)
             self.current_project = None
             self._refresh_projects()
             dialog.close()
@@ -1344,9 +1346,9 @@ class ApiUiWindow(Adw.ApplicationWindow):
 
         def on_close(d):
             if self.current_project:
-                self.current_project.name = name_row.get_text()
-                self.current_project.base_url = url_row.get_text()
-                self.current_project.save(self.conn)
+                project.name = name_row.get_text()
+                project.base_url = url_row.get_text()
+                project.save(self.conn)
                 self._refresh_projects()
                 self._update_project_header()
 
