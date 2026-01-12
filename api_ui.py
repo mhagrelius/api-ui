@@ -267,8 +267,10 @@ class ApiUiApp(Adw.Application):
 
     def do_activate(self):
         """Called when app is activated."""
-        self.conn = init_db()
-        win = ApiUiWindow(self, self.conn)
+        win = self.get_active_window()
+        if win is None:
+            self.conn = init_db()
+            win = ApiUiWindow(self, self.conn)
         win.present()
 
     def do_shutdown(self):
