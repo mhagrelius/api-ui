@@ -317,6 +317,78 @@ class ApiUiWindow(Adw.ApplicationWindow):
         projects_scroll.set_child(self.projects_list)
         sidebar.append(projects_scroll)
 
+        # Separator
+        sidebar.append(Gtk.Separator())
+
+        # Saved Requests section
+        requests_header = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL)
+        requests_header.set_margin_start(12)
+        requests_header.set_margin_end(6)
+        requests_header.set_margin_top(12)
+        requests_header.set_margin_bottom(6)
+
+        requests_label = Gtk.Label(label="Saved Requests")
+        requests_label.add_css_class("heading")
+        requests_label.set_xalign(0)
+        requests_label.set_hexpand(True)
+        requests_header.append(requests_label)
+
+        save_request_btn = Gtk.Button(icon_name="document-save-symbolic")
+        save_request_btn.add_css_class("flat")
+        save_request_btn.set_tooltip_text("Save Current Request")
+        save_request_btn.connect("clicked", self._on_save_request)
+        requests_header.append(save_request_btn)
+
+        sidebar.append(requests_header)
+
+        # Saved requests list
+        self.requests_list = Gtk.ListBox()
+        self.requests_list.set_selection_mode(Gtk.SelectionMode.SINGLE)
+        self.requests_list.add_css_class("navigation-sidebar")
+        self.requests_list.connect("row-selected", self._on_request_selected)
+
+        requests_scroll = Gtk.ScrolledWindow()
+        requests_scroll.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+        requests_scroll.set_vexpand(True)
+        requests_scroll.set_child(self.requests_list)
+        sidebar.append(requests_scroll)
+
+        # Separator
+        sidebar.append(Gtk.Separator())
+
+        # Session History section
+        history_header = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL)
+        history_header.set_margin_start(12)
+        history_header.set_margin_end(6)
+        history_header.set_margin_top(12)
+        history_header.set_margin_bottom(6)
+
+        history_label = Gtk.Label(label="History")
+        history_label.add_css_class("heading")
+        history_label.set_xalign(0)
+        history_label.set_hexpand(True)
+        history_header.append(history_label)
+
+        clear_history_btn = Gtk.Button(icon_name="user-trash-symbolic")
+        clear_history_btn.add_css_class("flat")
+        clear_history_btn.set_tooltip_text("Clear History")
+        clear_history_btn.connect("clicked", self._on_clear_history)
+        history_header.append(clear_history_btn)
+
+        sidebar.append(history_header)
+
+        # History list
+        self.history_list = Gtk.ListBox()
+        self.history_list.set_selection_mode(Gtk.SelectionMode.SINGLE)
+        self.history_list.add_css_class("navigation-sidebar")
+        self.history_list.connect("row-selected", self._on_history_selected)
+
+        history_scroll = Gtk.ScrolledWindow()
+        history_scroll.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+        history_scroll.set_vexpand(True)
+        history_scroll.set_child(self.history_list)
+        sidebar.append(history_scroll)
+
         return sidebar
 
     def _refresh_projects(self):
@@ -390,6 +462,8 @@ class ApiUiWindow(Adw.ApplicationWindow):
 
         # Load project auth config into form
         self._load_project_auth()
+
+        self._refresh_saved_requests()
 
     def _load_project_auth(self):
         """Load current project's auth config into the form."""
@@ -977,6 +1051,8 @@ class ApiUiWindow(Adw.ApplicationWindow):
         self.send_btn.set_sensitive(True)
         self.send_btn.set_label("Send")
 
+        self._update_history_list()
+
     def _on_send_request(self, button):
         """Send the current request."""
         if not self.current_project:
@@ -1008,6 +1084,178 @@ class ApiUiWindow(Adw.ApplicationWindow):
 
         thread = threading.Thread(target=run_async, daemon=True)
         thread.start()
+
+    def _refresh_saved_requests(self):
+        """Reload saved requests for current project."""
+        while row := self.requests_list.get_row_at_index(0):
+            self.requests_list.remove(row)
+
+        if not self.current_project:
+            return
+
+        for request in SavedRequest.get_by_project(self.conn, self.current_project.id):
+            row = Gtk.ListBoxRow()
+            row.saved_request = request
+
+            box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+            box.set_margin_start(12)
+            box.set_margin_end(12)
+            box.set_margin_top(6)
+            box.set_margin_bottom(6)
+
+            method_label = Gtk.Label(label=request.method)
+            method_label.add_css_class("dim-label")
+            method_label.set_size_request(50, -1)
+            box.append(method_label)
+
+            name_label = Gtk.Label(label=request.name)
+            name_label.set_xalign(0)
+            name_label.set_hexpand(True)
+            name_label.set_ellipsize(3)
+            box.append(name_label)
+
+            row.set_child(box)
+            self.requests_list.append(row)
+
+    def _on_save_request(self, button):
+        """Save current request."""
+        if not self.current_project:
+            return
+
+        dialog = Adw.MessageDialog(
+            transient_for=self,
+            heading="Save Request",
+            body="Enter a name for this request:"
+        )
+
+        entry = Gtk.Entry()
+        entry.set_placeholder_text("Request name")
+        entry.set_margin_start(24)
+        entry.set_margin_end(24)
+        dialog.set_extra_child(entry)
+
+        dialog.add_response("cancel", "Cancel")
+        dialog.add_response("save", "Save")
+        dialog.set_response_appearance("save", Adw.ResponseAppearance.SUGGESTED)
+
+        def on_response(dialog, response):
+            if response == "save":
+                name = entry.get_text().strip()
+                if name:
+                    method_idx = self.method_dropdown.get_selected()
+                    methods = ["GET", "POST", "PUT", "PATCH", "DELETE"]
+
+                    body = self.body_view.get_buffer().get_text(
+                        self.body_view.get_buffer().get_start_iter(),
+                        self.body_view.get_buffer().get_end_iter(),
+                        False
+                    )
+
+                    request = SavedRequest(
+                        project_id=self.current_project.id,
+                        name=name,
+                        method=methods[method_idx],
+                        path=self.path_entry.get_text(),
+                        headers=self._get_key_value_dict("headers"),
+                        query_params=self._get_key_value_dict("params"),
+                        body=body
+                    )
+                    request.save(self.conn)
+                    self._refresh_saved_requests()
+
+        dialog.connect("response", on_response)
+        dialog.present()
+
+    def _on_request_selected(self, listbox, row):
+        """Load selected saved request into builder."""
+        if row is None:
+            return
+
+        request = row.saved_request
+        methods = ["GET", "POST", "PUT", "PATCH", "DELETE"]
+        self.method_dropdown.set_selected(methods.index(request.method))
+        self.path_entry.set_text(request.path)
+
+        # Clear and populate headers
+        self._clear_key_value_editor("headers")
+        for key, value in request.headers.items():
+            self._add_key_value_row("headers")
+            rows = self.headers_rows
+            rows[-1][1].set_text(key)
+            rows[-1][2].set_text(value)
+
+        # Clear and populate params
+        self._clear_key_value_editor("params")
+        for key, value in request.query_params.items():
+            self._add_key_value_row("params")
+            rows = self.params_rows
+            rows[-1][1].set_text(key)
+            rows[-1][2].set_text(value)
+
+        # Set body
+        self.body_view.get_buffer().set_text(request.body)
+
+    def _clear_key_value_editor(self, name: str):
+        """Clear all rows from key-value editor."""
+        list_box = getattr(self, f"{name}_list")
+        rows = getattr(self, f"{name}_rows")
+
+        for row, key_entry, value_entry in rows:
+            list_box.remove(row)
+        rows.clear()
+
+    def _update_history_list(self):
+        """Update history list in sidebar."""
+        while row := self.history_list.get_row_at_index(0):
+            self.history_list.remove(row)
+
+        for entry in reversed(self.session_history[-20:]):  # Show last 20
+            row = Gtk.ListBoxRow()
+            row.history_entry = entry
+
+            box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+            box.set_margin_start(12)
+            box.set_margin_end(12)
+            box.set_margin_top(6)
+            box.set_margin_bottom(6)
+
+            method_label = Gtk.Label(label=entry.method)
+            method_label.add_css_class("dim-label")
+            method_label.set_size_request(40, -1)
+            box.append(method_label)
+
+            # Show just path part
+            from urllib.parse import urlparse
+            path = urlparse(entry.url).path or "/"
+            path_label = Gtk.Label(label=path)
+            path_label.set_xalign(0)
+            path_label.set_hexpand(True)
+            path_label.set_ellipsize(3)
+            box.append(path_label)
+
+            if entry.status_code:
+                status = Gtk.Label(label=str(entry.status_code))
+                if 200 <= entry.status_code < 300:
+                    status.add_css_class("success")
+                elif 400 <= entry.status_code < 500:
+                    status.add_css_class("warning")
+                else:
+                    status.add_css_class("error")
+                box.append(status)
+
+            row.set_child(box)
+            self.history_list.append(row)
+
+    def _on_history_selected(self, listbox, row):
+        """Load history entry into response view."""
+        if row is None:
+            return
+        self._display_response(row.history_entry)
+
+    def _on_clear_history(self, button):
+        """Clear session history."""
+        self.session_history.clear()
+        self._update_history_list()
 
 
 class ApiUiApp(Adw.Application):
