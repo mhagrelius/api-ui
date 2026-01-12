@@ -278,6 +278,9 @@ class ApiUiWindow(Adw.ApplicationWindow):
         # Load projects
         self._refresh_projects()
 
+        # Load custom CSS
+        self._load_css()
+
     def _create_sidebar(self) -> Gtk.Box:
         """Create the sidebar with projects, requests, and history."""
         sidebar = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=0)
@@ -599,6 +602,26 @@ class ApiUiWindow(Adw.ApplicationWindow):
         self.response_status.append(self.status_label)
         self.response_status.append(self.time_label)
         self.response_status.append(self.size_label)
+
+        # Spacer
+        spacer = Gtk.Box()
+        spacer.set_hexpand(True)
+        self.response_status.append(spacer)
+
+        # Copy response button
+        copy_response_btn = Gtk.Button(icon_name="edit-copy-symbolic")
+        copy_response_btn.add_css_class("flat")
+        copy_response_btn.set_tooltip_text("Copy Response")
+        copy_response_btn.connect("clicked", self._on_copy_response)
+        self.response_status.append(copy_response_btn)
+
+        # Copy as cURL button
+        copy_curl_btn = Gtk.Button(label="cURL")
+        copy_curl_btn.add_css_class("flat")
+        copy_curl_btn.set_tooltip_text("Copy as cURL")
+        copy_curl_btn.connect("clicked", self._on_copy_curl)
+        self.response_status.append(copy_curl_btn)
+
         page.append(self.response_status)
 
         # Response notebook (Formatted, Raw, Headers)
@@ -1354,6 +1377,53 @@ class ApiUiWindow(Adw.ApplicationWindow):
 
         dialog.connect("closed", on_close)
         dialog.present(self)
+
+    def _on_copy_response(self, button):
+        """Copy response body to clipboard."""
+        buffer = self.response_formatted.get_buffer()
+        text = buffer.get_text(buffer.get_start_iter(), buffer.get_end_iter(), False)
+        clipboard = self.get_clipboard()
+        clipboard.set(text)
+
+    def _on_copy_curl(self, button):
+        """Copy request as cURL command."""
+        if not self.current_project or not self.session_history:
+            return
+
+        entry = self.session_history[-1]
+        parts = ["curl"]
+
+        if entry.method != "GET":
+            parts.append(f"-X {entry.method}")
+
+        for key, value in entry.request_headers.items():
+            parts.append(f"-H '{key}: {value}'")
+
+        if entry.request_body:
+            escaped_body = entry.request_body.replace("'", "'\\''")
+            parts.append(f"-d '{escaped_body}'")
+
+        parts.append(f"'{entry.url}'")
+
+        curl_cmd = " \\\n  ".join(parts)
+        clipboard = self.get_clipboard()
+        clipboard.set(curl_cmd)
+
+    def _load_css(self):
+        """Load custom CSS."""
+        css = b"""
+        .success { color: #2ec27e; }
+        .warning { color: #e5a50a; }
+        .error { color: #c01c28; }
+        .sidebar { background: alpha(@window_bg_color, 0.97); }
+        """
+        provider = Gtk.CssProvider()
+        provider.load_from_data(css)
+        Gtk.StyleContext.add_provider_for_display(
+            self.get_display(),
+            provider,
+            Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION
+        )
 
 
 class ApiUiApp(Adw.Application):
