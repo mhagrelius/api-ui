@@ -378,9 +378,406 @@ class ApiUiWindow(Adw.ApplicationWindow):
             return
 
         self.current_project = row.project
-        # For now, just update status page
-        self.main_content.set_title(self.current_project.name)
-        self.main_content.set_description(self.current_project.base_url or "No base URL set")
+
+        # Replace placeholder with main content if needed
+        if isinstance(self.paned.get_end_child(), Adw.StatusPage):
+            self.paned.set_end_child(self._create_main_content())
+
+        # Load project auth config into form
+        self._load_project_auth()
+
+    def _load_project_auth(self):
+        """Load current project's auth config into the form."""
+        if not self.current_project:
+            return
+
+        auth_type = self.current_project.auth_type
+        config = self.current_project.auth_config
+
+        if auth_type == "none":
+            self.auth_dropdown.set_selected(0)
+        elif auth_type == "api_key":
+            self.auth_dropdown.set_selected(1)
+            self.api_key_header.set_text(config.get("header", ""))
+            self.api_key_value.set_text(config.get("value", ""))
+        elif auth_type == "oauth2_client_credentials":
+            self.auth_dropdown.set_selected(2)
+            self.oauth2_token_url.set_text(config.get("token_url", ""))
+            self.oauth2_client_id.set_text(config.get("client_id", ""))
+            self.oauth2_client_secret.set_text(config.get("client_secret", ""))
+            self.oauth2_scope.set_text(config.get("scope", ""))
+
+    def _create_main_content(self) -> Gtk.Box:
+        """Create the main content area with Request and Auth tabs."""
+        main = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+        main.set_hexpand(True)
+
+        # Tab bar
+        self.main_tabs = Gtk.Notebook()
+        self.main_tabs.set_vexpand(True)
+        main.append(self.main_tabs)
+
+        # Request tab
+        request_page = self._create_request_tab()
+        self.main_tabs.append_page(request_page, Gtk.Label(label="Request"))
+
+        # Auth tab
+        auth_page = self._create_auth_tab()
+        self.main_tabs.append_page(auth_page, Gtk.Label(label="Auth"))
+
+        return main
+
+    def _create_request_tab(self) -> Gtk.Box:
+        """Create the request builder tab."""
+        page = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
+        page.set_margin_start(12)
+        page.set_margin_end(12)
+        page.set_margin_top(12)
+        page.set_margin_bottom(12)
+
+        # Method + Path + Send row
+        request_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+
+        # Method dropdown
+        self.method_dropdown = Gtk.DropDown.new_from_strings(["GET", "POST", "PUT", "PATCH", "DELETE"])
+        self.method_dropdown.set_size_request(100, -1)
+        request_row.append(self.method_dropdown)
+
+        # Path entry
+        self.path_entry = Gtk.Entry()
+        self.path_entry.set_placeholder_text("/path/to/endpoint")
+        self.path_entry.set_hexpand(True)
+        request_row.append(self.path_entry)
+
+        # Send button
+        self.send_btn = Gtk.Button(label="Send")
+        self.send_btn.add_css_class("suggested-action")
+        self.send_btn.connect("clicked", self._on_send_request)
+        request_row.append(self.send_btn)
+
+        page.append(request_row)
+
+        # Sub-tabs for Headers, Query Params, Body
+        self.request_notebook = Gtk.Notebook()
+        self.request_notebook.set_vexpand(False)
+        self.request_notebook.set_size_request(-1, 200)
+
+        # Headers tab
+        self.headers_box = self._create_key_value_editor("headers")
+        self.request_notebook.append_page(self.headers_box, Gtk.Label(label="Headers"))
+
+        # Query Params tab
+        self.params_box = self._create_key_value_editor("params")
+        self.request_notebook.append_page(self.params_box, Gtk.Label(label="Query Params"))
+
+        # Body tab
+        self.body_view = self._create_source_view()
+        body_scroll = Gtk.ScrolledWindow()
+        body_scroll.set_child(self.body_view)
+        self.request_notebook.append_page(body_scroll, Gtk.Label(label="Body"))
+
+        page.append(self.request_notebook)
+
+        # Response section
+        response_label = Gtk.Label(label="Response")
+        response_label.set_xalign(0)
+        response_label.add_css_class("heading")
+        page.append(response_label)
+
+        # Response status bar
+        self.response_status = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        self.status_label = Gtk.Label(label="")
+        self.time_label = Gtk.Label(label="")
+        self.size_label = Gtk.Label(label="")
+        self.response_status.append(self.status_label)
+        self.response_status.append(self.time_label)
+        self.response_status.append(self.size_label)
+        page.append(self.response_status)
+
+        # Response notebook (Formatted, Raw, Headers)
+        self.response_notebook = Gtk.Notebook()
+        self.response_notebook.set_vexpand(True)
+
+        # Formatted response
+        self.response_formatted = self._create_source_view()
+        self.response_formatted.set_editable(False)
+        formatted_scroll = Gtk.ScrolledWindow()
+        formatted_scroll.set_child(self.response_formatted)
+        self.response_notebook.append_page(formatted_scroll, Gtk.Label(label="Formatted"))
+
+        # Raw response
+        self.response_raw = Gtk.TextView()
+        self.response_raw.set_editable(False)
+        self.response_raw.set_monospace(True)
+        raw_scroll = Gtk.ScrolledWindow()
+        raw_scroll.set_child(self.response_raw)
+        self.response_notebook.append_page(raw_scroll, Gtk.Label(label="Raw"))
+
+        # Response headers
+        self.response_headers = Gtk.TextView()
+        self.response_headers.set_editable(False)
+        self.response_headers.set_monospace(True)
+        headers_scroll = Gtk.ScrolledWindow()
+        headers_scroll.set_child(self.response_headers)
+        self.response_notebook.append_page(headers_scroll, Gtk.Label(label="Headers"))
+
+        page.append(self.response_notebook)
+
+        return page
+
+    def _create_auth_tab(self) -> Gtk.Box:
+        """Create the auth configuration tab."""
+        page = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
+        page.set_margin_start(12)
+        page.set_margin_end(12)
+        page.set_margin_top(12)
+        page.set_margin_bottom(12)
+
+        # Auth type selector
+        auth_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        auth_label = Gtk.Label(label="Auth Type:")
+        auth_row.append(auth_label)
+
+        self.auth_dropdown = Gtk.DropDown.new_from_strings(["None", "API Key", "OAuth2 Client Credentials"])
+        self.auth_dropdown.connect("notify::selected", self._on_auth_type_changed)
+        auth_row.append(self.auth_dropdown)
+        page.append(auth_row)
+
+        # Auth config stack (different forms for each type)
+        self.auth_stack = Gtk.Stack()
+        self.auth_stack.set_vexpand(True)
+
+        # None - empty
+        self.auth_stack.add_named(Gtk.Box(), "none")
+
+        # API Key form
+        api_key_form = self._create_api_key_form()
+        self.auth_stack.add_named(api_key_form, "api_key")
+
+        # OAuth2 form
+        oauth2_form = self._create_oauth2_form()
+        self.auth_stack.add_named(oauth2_form, "oauth2")
+
+        page.append(self.auth_stack)
+
+        # Save auth button
+        save_auth_btn = Gtk.Button(label="Save Auth Configuration")
+        save_auth_btn.connect("clicked", self._on_save_auth)
+        page.append(save_auth_btn)
+
+        return page
+
+    def _create_api_key_form(self) -> Gtk.Box:
+        """Create API key configuration form."""
+        form = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+
+        # Header name
+        header_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        header_row.append(Gtk.Label(label="Header Name:"))
+        self.api_key_header = Gtk.Entry()
+        self.api_key_header.set_placeholder_text("X-API-Key")
+        self.api_key_header.set_hexpand(True)
+        header_row.append(self.api_key_header)
+        form.append(header_row)
+
+        # Header value
+        value_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        value_row.append(Gtk.Label(label="Header Value:"))
+        self.api_key_value = Gtk.PasswordEntry()
+        self.api_key_value.set_show_peek_icon(True)
+        self.api_key_value.set_hexpand(True)
+        value_row.append(self.api_key_value)
+        form.append(value_row)
+
+        return form
+
+    def _create_oauth2_form(self) -> Gtk.Box:
+        """Create OAuth2 client credentials form."""
+        form = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+
+        # Token URL
+        url_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        url_row.append(Gtk.Label(label="Token URL:"))
+        self.oauth2_token_url = Gtk.Entry()
+        self.oauth2_token_url.set_placeholder_text("https://auth.example.com/oauth/token")
+        self.oauth2_token_url.set_hexpand(True)
+        url_row.append(self.oauth2_token_url)
+        form.append(url_row)
+
+        # Client ID
+        id_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        id_row.append(Gtk.Label(label="Client ID:"))
+        self.oauth2_client_id = Gtk.Entry()
+        self.oauth2_client_id.set_hexpand(True)
+        id_row.append(self.oauth2_client_id)
+        form.append(id_row)
+
+        # Client Secret
+        secret_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        secret_row.append(Gtk.Label(label="Client Secret:"))
+        self.oauth2_client_secret = Gtk.PasswordEntry()
+        self.oauth2_client_secret.set_show_peek_icon(True)
+        self.oauth2_client_secret.set_hexpand(True)
+        secret_row.append(self.oauth2_client_secret)
+        form.append(secret_row)
+
+        # Scope
+        scope_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        scope_row.append(Gtk.Label(label="Scope:"))
+        self.oauth2_scope = Gtk.Entry()
+        self.oauth2_scope.set_placeholder_text("read write (optional)")
+        self.oauth2_scope.set_hexpand(True)
+        scope_row.append(self.oauth2_scope)
+        form.append(scope_row)
+
+        # Token status
+        self.token_status_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
+        self.token_status_box.set_margin_top(12)
+        self.token_status_label = Gtk.Label(label="No token")
+        self.token_status_label.set_xalign(0)
+        self.token_status_box.append(self.token_status_label)
+
+        token_actions = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        refresh_token_btn = Gtk.Button(label="Refresh Token")
+        refresh_token_btn.connect("clicked", self._on_refresh_token)
+        token_actions.append(refresh_token_btn)
+        self.token_status_box.append(token_actions)
+
+        form.append(self.token_status_box)
+
+        return form
+
+    def _create_key_value_editor(self, name: str) -> Gtk.Box:
+        """Create a key-value pair editor."""
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
+
+        # Store rows
+        setattr(self, f"{name}_rows", [])
+
+        # Scrolled list
+        scroll = Gtk.ScrolledWindow()
+        scroll.set_vexpand(True)
+
+        list_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
+        list_box.set_margin_start(8)
+        list_box.set_margin_end(8)
+        list_box.set_margin_top(8)
+        setattr(self, f"{name}_list", list_box)
+        scroll.set_child(list_box)
+        box.append(scroll)
+
+        # Add button
+        add_btn = Gtk.Button(label=f"+ Add {name.replace('_', ' ').title()}")
+        add_btn.connect("clicked", lambda b: self._add_key_value_row(name))
+        box.append(add_btn)
+
+        # Add initial empty row
+        self._add_key_value_row(name)
+
+        return box
+
+    def _add_key_value_row(self, name: str):
+        """Add a key-value row to the editor."""
+        list_box = getattr(self, f"{name}_list")
+        rows = getattr(self, f"{name}_rows")
+
+        row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=4)
+
+        key_entry = Gtk.Entry()
+        key_entry.set_placeholder_text("Key")
+        key_entry.set_hexpand(True)
+        row.append(key_entry)
+
+        value_entry = Gtk.Entry()
+        value_entry.set_placeholder_text("Value")
+        value_entry.set_hexpand(True)
+        row.append(value_entry)
+
+        remove_btn = Gtk.Button(icon_name="list-remove-symbolic")
+        remove_btn.add_css_class("flat")
+        remove_btn.connect("clicked", lambda b: self._remove_key_value_row(name, row))
+        row.append(remove_btn)
+
+        rows.append((row, key_entry, value_entry))
+        list_box.append(row)
+
+    def _remove_key_value_row(self, name: str, row: Gtk.Box):
+        """Remove a key-value row."""
+        list_box = getattr(self, f"{name}_list")
+        rows = getattr(self, f"{name}_rows")
+
+        for i, (r, k, v) in enumerate(rows):
+            if r == row:
+                rows.pop(i)
+                break
+        list_box.remove(row)
+
+    def _create_source_view(self) -> GtkSource.View:
+        """Create a GtkSourceView for JSON editing."""
+        buffer = GtkSource.Buffer()
+        lang_manager = GtkSource.LanguageManager.get_default()
+        buffer.set_language(lang_manager.get_language("json"))
+
+        # Use style scheme that respects dark/light mode
+        style_manager = GtkSource.StyleSchemeManager.get_default()
+        scheme = style_manager.get_scheme("Adwaita")
+        if scheme:
+            buffer.set_style_scheme(scheme)
+
+        view = GtkSource.View(buffer=buffer)
+        view.set_show_line_numbers(True)
+        view.set_monospace(True)
+        view.set_tab_width(2)
+        view.set_insert_spaces_instead_of_tabs(True)
+        view.set_auto_indent(True)
+
+        return view
+
+    def _on_auth_type_changed(self, dropdown, param):
+        """Handle auth type selection."""
+        selected = dropdown.get_selected()
+        if selected == 0:
+            self.auth_stack.set_visible_child_name("none")
+        elif selected == 1:
+            self.auth_stack.set_visible_child_name("api_key")
+        else:
+            self.auth_stack.set_visible_child_name("oauth2")
+
+    def _on_save_auth(self, button):
+        """Save auth configuration to current project."""
+        if not self.current_project:
+            return
+
+        selected = self.auth_dropdown.get_selected()
+        if selected == 0:
+            self.current_project.auth_type = "none"
+            self.current_project.auth_config = {}
+        elif selected == 1:
+            self.current_project.auth_type = "api_key"
+            self.current_project.auth_config = {
+                "header": self.api_key_header.get_text(),
+                "value": self.api_key_value.get_text()
+            }
+        else:
+            self.current_project.auth_type = "oauth2_client_credentials"
+            self.current_project.auth_config = {
+                "token_url": self.oauth2_token_url.get_text(),
+                "client_id": self.oauth2_client_id.get_text(),
+                "client_secret": self.oauth2_client_secret.get_text(),
+                "scope": self.oauth2_scope.get_text()
+            }
+
+        self.current_project.save(self.conn)
+
+    def _on_refresh_token(self, button):
+        """Manually refresh OAuth2 token."""
+        # Will implement in HTTP task
+        pass
+
+    def _on_send_request(self, button):
+        """Send the current request."""
+        # Will implement in HTTP task
+        pass
 
 
 class ApiUiApp(Adw.Application):
