@@ -465,6 +465,8 @@ class ApiUiWindow(Adw.ApplicationWindow):
 
         self._refresh_saved_requests()
 
+        self._update_project_header()
+
     def _load_project_auth(self):
         """Load current project's auth config into the form."""
         if not self.current_project:
@@ -490,6 +492,32 @@ class ApiUiWindow(Adw.ApplicationWindow):
         """Create the main content area with Request and Auth tabs."""
         main = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
         main.set_hexpand(True)
+
+        # Project header with settings
+        project_header = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        project_header.set_margin_start(12)
+        project_header.set_margin_end(12)
+        project_header.set_margin_top(8)
+        project_header.set_margin_bottom(8)
+
+        self.project_name_label = Gtk.Label()
+        self.project_name_label.add_css_class("title-2")
+        self.project_name_label.set_xalign(0)
+        self.project_name_label.set_hexpand(True)
+        project_header.append(self.project_name_label)
+
+        self.base_url_label = Gtk.Label()
+        self.base_url_label.add_css_class("dim-label")
+        project_header.append(self.base_url_label)
+
+        settings_btn = Gtk.Button(icon_name="emblem-system-symbolic")
+        settings_btn.add_css_class("flat")
+        settings_btn.set_tooltip_text("Project Settings")
+        settings_btn.connect("clicked", self._on_project_settings)
+        project_header.append(settings_btn)
+
+        main.append(project_header)
+        main.append(Gtk.Separator())
 
         # Tab bar
         self.main_tabs = Gtk.Notebook()
@@ -1257,6 +1285,73 @@ class ApiUiWindow(Adw.ApplicationWindow):
         """Clear session history."""
         self.session_history.clear()
         self._update_history_list()
+
+    def _update_project_header(self):
+        """Update project name and base URL in header."""
+        if self.current_project:
+            self.project_name_label.set_text(self.current_project.name)
+            self.base_url_label.set_text(self.current_project.base_url or "No base URL")
+
+    def _on_project_settings(self, button):
+        """Show project settings dialog."""
+        if not self.current_project:
+            return
+
+        dialog = Adw.PreferencesDialog()
+        dialog.set_title("Project Settings")
+
+        page = Adw.PreferencesPage()
+        dialog.add(page)
+
+        # General group
+        general_group = Adw.PreferencesGroup(title="General")
+        page.add(general_group)
+
+        # Name row
+        name_row = Adw.EntryRow(title="Name")
+        name_row.set_text(self.current_project.name)
+        general_group.add(name_row)
+
+        # Base URL row
+        url_row = Adw.EntryRow(title="Base URL")
+        url_row.set_text(self.current_project.base_url)
+        general_group.add(url_row)
+
+        # Danger zone
+        danger_group = Adw.PreferencesGroup(title="Danger Zone")
+        page.add(danger_group)
+
+        delete_row = Adw.ActionRow(title="Delete Project", subtitle="This cannot be undone")
+        delete_btn = Gtk.Button(label="Delete")
+        delete_btn.add_css_class("destructive-action")
+        delete_btn.set_valign(Gtk.Align.CENTER)
+        delete_row.add_suffix(delete_btn)
+        danger_group.add(delete_row)
+
+        def on_delete(btn):
+            self.current_project.delete(self.conn)
+            self.current_project = None
+            self._refresh_projects()
+            dialog.close()
+            # Reset to placeholder
+            self.paned.set_end_child(Adw.StatusPage(
+                title="Select a Project",
+                description="Choose a project from the sidebar or create a new one",
+                icon_name="folder-symbolic"
+            ))
+
+        delete_btn.connect("clicked", on_delete)
+
+        def on_close(d):
+            if self.current_project:
+                self.current_project.name = name_row.get_text()
+                self.current_project.base_url = url_row.get_text()
+                self.current_project.save(self.conn)
+                self._refresh_projects()
+                self._update_project_header()
+
+        dialog.connect("closed", on_close)
+        dialog.present(self)
 
 
 class ApiUiApp(Adw.Application):
