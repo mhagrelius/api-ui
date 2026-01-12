@@ -4,6 +4,7 @@
 import asyncio
 import json
 import sqlite3
+import threading
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -841,7 +842,6 @@ class ApiUiWindow(Adw.ApplicationWindow):
                 expires_in = token_data.get("expires_in", 3600)
 
                 if access_token and self.current_project.id is not None:
-                    from datetime import timedelta
                     expires_at = datetime.now() + timedelta(seconds=expires_in)
                     self.token_cache[self.current_project.id] = TokenCache(access_token, expires_at)
 
@@ -852,8 +852,6 @@ class ApiUiWindow(Adw.ApplicationWindow):
         except Exception as e:
             GLib.idle_add(self._show_token_error, str(e))
             return None
-
-        return None
 
     def _update_token_status(self, token: str, expires_at: datetime):
         """Update token status in UI."""
@@ -994,8 +992,7 @@ class ApiUiWindow(Adw.ApplicationWindow):
             loop.run_until_complete(self._send_request_async())
             loop.close()
 
-        import threading
-        thread = threading.Thread(target=run_async)
+        thread = threading.Thread(target=run_async, daemon=True)
         thread.start()
 
     def _on_refresh_token(self, button):
@@ -1009,8 +1006,7 @@ class ApiUiWindow(Adw.ApplicationWindow):
             loop.run_until_complete(self._fetch_oauth2_token())
             loop.close()
 
-        import threading
-        thread = threading.Thread(target=run_async)
+        thread = threading.Thread(target=run_async, daemon=True)
         thread.start()
 
 
