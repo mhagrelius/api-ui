@@ -840,7 +840,7 @@ class ApiUiWindow(Adw.ApplicationWindow):
                 access_token = token_data.get("access_token")
                 expires_in = token_data.get("expires_in", 3600)
 
-                if access_token:
+                if access_token and self.current_project.id is not None:
                     from datetime import timedelta
                     expires_at = datetime.now() + timedelta(seconds=expires_in)
                     self.token_cache[self.current_project.id] = TokenCache(access_token, expires_at)
@@ -950,12 +950,13 @@ class ApiUiWindow(Adw.ApplicationWindow):
             self.status_label.remove_css_class("warning")
             self.status_label.remove_css_class("error")
 
-            if 200 <= status < 300:
-                self.status_label.add_css_class("success")
-            elif 400 <= status < 500:
-                self.status_label.add_css_class("warning")
-            else:
-                self.status_label.add_css_class("error")
+            if status is not None:
+                if 200 <= status < 300:
+                    self.status_label.add_css_class("success")
+                elif 400 <= status < 500:
+                    self.status_label.add_css_class("warning")
+                else:
+                    self.status_label.add_css_class("error")
 
             self.time_label.set_text(f"{entry.elapsed_ms:.0f}ms")
             self.size_label.set_text(f"{len(entry.response_body)} bytes")
