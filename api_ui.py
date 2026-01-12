@@ -1,12 +1,16 @@
 #!/usr/bin/env python3
 """API UI - A clean API client for Linux."""
 
+import asyncio
 import json
 import sqlite3
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any, Optional
+from urllib.parse import urlencode
+
+import httpx
 
 # Database location
 DB_PATH = Path.home() / ".local" / "share" / "api-ui" / "api-ui.db"
@@ -769,15 +773,244 @@ class ApiUiWindow(Adw.ApplicationWindow):
 
         self.current_project.save(self.conn)
 
-    def _on_refresh_token(self, button):
-        """Manually refresh OAuth2 token."""
-        # Will implement in HTTP task
-        pass
+    def _get_key_value_dict(self, name: str) -> dict:
+        """Get dictionary from key-value editor."""
+        rows = getattr(self, f"{name}_rows", [])
+        result = {}
+        for row, key_entry, value_entry in rows:
+            key = key_entry.get_text().strip()
+            value = value_entry.get_text().strip()
+            if key:
+                result[key] = value
+        return result
+
+    def _build_request_headers(self) -> dict:
+        """Build headers including auth."""
+        headers = self._get_key_value_dict("headers")
+
+        if self.current_project:
+            auth_type = self.current_project.auth_type
+            config = self.current_project.auth_config
+
+            if auth_type == "api_key":
+                header_name = config.get("header", "")
+                header_value = config.get("value", "")
+                if header_name and header_value:
+                    headers[header_name] = header_value
+
+            elif auth_type == "oauth2_client_credentials":
+                # Check token cache
+                project_id = self.current_project.id
+                if project_id in self.token_cache:
+                    token = self.token_cache[project_id]
+                    if token.is_valid():
+                        headers["Authorization"] = f"Bearer {token.access_token}"
+
+        return headers
+
+    async def _fetch_oauth2_token(self) -> Optional[str]:
+        """Fetch OAuth2 token using client credentials."""
+        if not self.current_project:
+            return None
+
+        config = self.current_project.auth_config
+        token_url = config.get("token_url", "")
+        client_id = config.get("client_id", "")
+        client_secret = config.get("client_secret", "")
+        scope = config.get("scope", "")
+
+        if not token_url or not client_id or not client_secret:
+            return None
+
+        data = {"grant_type": "client_credentials"}
+        if scope:
+            data["scope"] = scope
+
+        try:
+            async with httpx.AsyncClient() as client:
+                response = await client.post(
+                    token_url,
+                    data=data,
+                    auth=(client_id, client_secret),
+                    timeout=30.0
+                )
+                response.raise_for_status()
+                token_data = response.json()
+
+                access_token = token_data.get("access_token")
+                expires_in = token_data.get("expires_in", 3600)
+
+                if access_token:
+                    from datetime import timedelta
+                    expires_at = datetime.now() + timedelta(seconds=expires_in)
+                    self.token_cache[self.current_project.id] = TokenCache(access_token, expires_at)
+
+                    # Update UI
+                    GLib.idle_add(self._update_token_status, access_token, expires_at)
+                    return access_token
+
+        except Exception as e:
+            GLib.idle_add(self._show_token_error, str(e))
+            return None
+
+        return None
+
+    def _update_token_status(self, token: str, expires_at: datetime):
+        """Update token status in UI."""
+        display_token = token[:20] + "..." if len(token) > 20 else token
+        time_left = expires_at - datetime.now()
+        minutes = int(time_left.total_seconds() / 60)
+        self.token_status_label.set_text(f"Token: {display_token}\nExpires in {minutes} minutes")
+
+    def _show_token_error(self, error: str):
+        """Show token error in UI."""
+        self.token_status_label.set_text(f"Error: {error}")
+
+    async def _send_request_async(self):
+        """Send HTTP request asynchronously."""
+        if not self.current_project:
+            return
+
+        method_idx = self.method_dropdown.get_selected()
+        methods = ["GET", "POST", "PUT", "PATCH", "DELETE"]
+        method = methods[method_idx]
+
+        path = self.path_entry.get_text().strip()
+        base_url = self.current_project.base_url.rstrip("/")
+        query_params = self._get_key_value_dict("params")
+
+        url = base_url + path
+        if query_params:
+            url += "?" + urlencode(query_params)
+
+        # Ensure token is fresh for OAuth2
+        if self.current_project.auth_type == "oauth2_client_credentials":
+            project_id = self.current_project.id
+            if project_id not in self.token_cache or not self.token_cache[project_id].is_valid():
+                await self._fetch_oauth2_token()
+
+        headers = self._build_request_headers()
+
+        body = None
+        if method in ["POST", "PUT", "PATCH"]:
+            body = self.body_view.get_buffer().get_text(
+                self.body_view.get_buffer().get_start_iter(),
+                self.body_view.get_buffer().get_end_iter(),
+                False
+            )
+            if body and "Content-Type" not in headers:
+                headers["Content-Type"] = "application/json"
+
+        # Create history entry
+        history_entry = SessionHistoryEntry(
+            method=method,
+            url=url,
+            request_headers=headers.copy(),
+            request_body=body or ""
+        )
+
+        try:
+            async with httpx.AsyncClient() as client:
+                start = datetime.now()
+                response = await client.request(
+                    method=method,
+                    url=url,
+                    headers=headers,
+                    content=body,
+                    timeout=30.0
+                )
+                elapsed = (datetime.now() - start).total_seconds() * 1000
+
+                history_entry.status_code = response.status_code
+                history_entry.response_headers = dict(response.headers)
+                history_entry.response_body = response.text
+                history_entry.elapsed_ms = elapsed
+
+        except Exception as e:
+            history_entry.error = str(e)
+
+        self.session_history.append(history_entry)
+
+        # Update UI on main thread
+        GLib.idle_add(self._display_response, history_entry)
+
+    def _display_response(self, entry: SessionHistoryEntry):
+        """Display response in UI."""
+        if entry.error:
+            self.status_label.set_text(f"Error")
+            self.status_label.remove_css_class("success")
+            self.status_label.add_css_class("error")
+            self.response_formatted.get_buffer().set_text(entry.error)
+            self.response_raw.get_buffer().set_text(entry.error)
+        else:
+            status = entry.status_code
+            self.status_label.set_text(f"{status}")
+
+            self.status_label.remove_css_class("success")
+            self.status_label.remove_css_class("warning")
+            self.status_label.remove_css_class("error")
+
+            if 200 <= status < 300:
+                self.status_label.add_css_class("success")
+            elif 400 <= status < 500:
+                self.status_label.add_css_class("warning")
+            else:
+                self.status_label.add_css_class("error")
+
+            self.time_label.set_text(f"{entry.elapsed_ms:.0f}ms")
+            self.size_label.set_text(f"{len(entry.response_body)} bytes")
+
+            # Format JSON if possible
+            try:
+                parsed = json.loads(entry.response_body)
+                formatted = json.dumps(parsed, indent=2)
+                self.response_formatted.get_buffer().set_text(formatted)
+            except json.JSONDecodeError:
+                self.response_formatted.get_buffer().set_text(entry.response_body)
+
+            self.response_raw.get_buffer().set_text(entry.response_body)
+
+            # Response headers
+            headers_text = "\n".join(f"{k}: {v}" for k, v in entry.response_headers.items())
+            self.response_headers.get_buffer().set_text(headers_text)
+
+        # Re-enable send button
+        self.send_btn.set_sensitive(True)
+        self.send_btn.set_label("Send")
 
     def _on_send_request(self, button):
         """Send the current request."""
-        # Will implement in HTTP task
-        pass
+        if not self.current_project:
+            return
+
+        button.set_sensitive(False)
+        button.set_label("Sending...")
+
+        # Run async in background
+        def run_async():
+            loop = asyncio.new_event_loop()
+            asyncio.set_event_loop(loop)
+            loop.run_until_complete(self._send_request_async())
+            loop.close()
+
+        import threading
+        thread = threading.Thread(target=run_async)
+        thread.start()
+
+    def _on_refresh_token(self, button):
+        """Manually refresh OAuth2 token."""
+        if not self.current_project:
+            return
+
+        def run_async():
+            loop = asyncio.new_event_loop()
+            asyncio.set_event_loop(loop)
+            loop.run_until_complete(self._fetch_oauth2_token())
+            loop.close()
+
+        import threading
+        thread = threading.Thread(target=run_async)
+        thread.start()
 
 
 class ApiUiApp(Adw.Application):
