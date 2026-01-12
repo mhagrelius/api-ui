@@ -222,10 +222,66 @@ class TokenCache:
         return datetime.now() < (self.expires_at - timedelta(seconds=30))
 
 
+# GTK imports
+import gi
+gi.require_version("Gtk", "4.0")
+gi.require_version("Adw", "1")
+gi.require_version("GtkSource", "5")
+from gi.repository import Gtk, Adw, Gio, GLib, GtkSource
+
+
+class ApiUiWindow(Adw.ApplicationWindow):
+    """Main application window."""
+
+    def __init__(self, app: Adw.Application, conn: sqlite3.Connection):
+        super().__init__(application=app, title="API UI")
+        self.conn = conn
+        self.set_default_size(1200, 800)
+
+        # Main layout: HeaderBar + content
+        self.main_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+        self.set_content(self.main_box)
+
+        # Header bar
+        self.header = Adw.HeaderBar()
+        self.main_box.append(self.header)
+
+        # Placeholder content
+        placeholder = Adw.StatusPage(
+            title="API UI",
+            description="A clean API client for Linux",
+            icon_name="network-transmit-receive-symbolic"
+        )
+        self.main_box.append(placeholder)
+
+
+class ApiUiApp(Adw.Application):
+    """Main application."""
+
+    def __init__(self):
+        super().__init__(
+            application_id="com.github.api-ui",
+            flags=Gio.ApplicationFlags.DEFAULT_FLAGS
+        )
+        self.conn: Optional[sqlite3.Connection] = None
+
+    def do_activate(self):
+        """Called when app is activated."""
+        self.conn = init_db()
+        win = ApiUiWindow(self, self.conn)
+        win.present()
+
+    def do_shutdown(self):
+        """Called when app is shutting down."""
+        if self.conn:
+            self.conn.close()
+        Adw.Application.do_shutdown(self)
+
+
+def main():
+    app = ApiUiApp()
+    return app.run(None)
+
+
 if __name__ == "__main__":
-    # Quick test
-    conn = init_db()
-    print(f"Database initialized at {DB_PATH}")
-    projects = Project.get_all(conn)
-    print(f"Found {len(projects)} projects")
-    conn.close()
+    main()
