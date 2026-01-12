@@ -1090,7 +1090,7 @@ class ApiUiWindow(Adw.ApplicationWindow):
         while row := self.requests_list.get_row_at_index(0):
             self.requests_list.remove(row)
 
-        if not self.current_project:
+        if not self.current_project or self.current_project.id is None:
             return
 
         for request in SavedRequest.get_by_project(self.conn, self.current_project.id):
@@ -1119,8 +1119,10 @@ class ApiUiWindow(Adw.ApplicationWindow):
 
     def _on_save_request(self, button):
         """Save current request."""
-        if not self.current_project:
+        if not self.current_project or self.current_project.id is None:
             return
+
+        project_id = self.current_project.id  # Capture for closure
 
         dialog = Adw.MessageDialog(
             transient_for=self,
@@ -1152,7 +1154,7 @@ class ApiUiWindow(Adw.ApplicationWindow):
                     )
 
                     request = SavedRequest(
-                        project_id=self.current_project.id,
+                        project_id=project_id,
                         name=name,
                         method=methods[method_idx],
                         path=self.path_entry.get_text(),
