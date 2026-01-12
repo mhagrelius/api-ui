@@ -9,7 +9,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any, Optional
-from urllib.parse import urlencode
+from urllib.parse import urlencode, urlparse
 
 import httpx
 
@@ -1227,7 +1227,6 @@ class ApiUiWindow(Adw.ApplicationWindow):
             box.append(method_label)
 
             # Show just path part
-            from urllib.parse import urlparse
             path = urlparse(entry.url).path or "/"
             path_label = Gtk.Label(label=path)
             path_label.set_xalign(0)
