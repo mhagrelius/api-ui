@@ -279,15 +279,85 @@ class MainWindow(QMainWindow):
 
         return widget
 
-    # Placeholder methods for request panel
     def _create_auth_tab(self) -> QWidget:
-        """Placeholder for auth tab - implemented in Task 8."""
-        return QWidget()
+        """Create the auth configuration tab."""
+        widget = QWidget()
+        layout = QVBoxLayout(widget)
 
+        # Auth type selector
+        auth_row = QHBoxLayout()
+        auth_row.addWidget(QLabel("Auth Type:"))
+
+        self.auth_combo = QComboBox()
+        self.auth_combo.addItems(["None", "API Key", "OAuth2 Client Credentials"])
+        self.auth_combo.currentIndexChanged.connect(self._on_auth_type_changed)
+        auth_row.addWidget(self.auth_combo)
+        auth_row.addStretch()
+
+        layout.addLayout(auth_row)
+
+        # Stacked widget for different auth forms
+        self.auth_stack = QStackedWidget()
+
+        # None - empty widget
+        self.auth_stack.addWidget(QWidget())
+
+        # API Key form
+        api_key_widget = QWidget()
+        api_key_layout = QFormLayout(api_key_widget)
+        self.api_key_header = QLineEdit()
+        self.api_key_header.setPlaceholderText("X-API-Key")
+        api_key_layout.addRow("Header Name:", self.api_key_header)
+        self.api_key_value = QLineEdit()
+        self.api_key_value.setEchoMode(QLineEdit.Password)
+        api_key_layout.addRow("Header Value:", self.api_key_value)
+        self.auth_stack.addWidget(api_key_widget)
+
+        # OAuth2 form
+        oauth2_widget = QWidget()
+        oauth2_layout = QFormLayout(oauth2_widget)
+        self.oauth2_token_url = QLineEdit()
+        self.oauth2_token_url.setPlaceholderText("https://auth.example.com/oauth/token")
+        oauth2_layout.addRow("Token URL:", self.oauth2_token_url)
+        self.oauth2_client_id = QLineEdit()
+        oauth2_layout.addRow("Client ID:", self.oauth2_client_id)
+        self.oauth2_client_secret = QLineEdit()
+        self.oauth2_client_secret.setEchoMode(QLineEdit.Password)
+        oauth2_layout.addRow("Client Secret:", self.oauth2_client_secret)
+        self.oauth2_scope = QLineEdit()
+        self.oauth2_scope.setPlaceholderText("read write (optional)")
+        oauth2_layout.addRow("Scope:", self.oauth2_scope)
+
+        self.token_status_label = QLabel("No token")
+        oauth2_layout.addRow("Status:", self.token_status_label)
+
+        refresh_btn = QPushButton("Refresh Token")
+        refresh_btn.clicked.connect(self._on_refresh_token)
+        oauth2_layout.addRow("", refresh_btn)
+
+        self.auth_stack.addWidget(oauth2_widget)
+
+        layout.addWidget(self.auth_stack)
+
+        # Save button
+        layout.addStretch()
+        save_auth_btn = QPushButton("Save Auth Configuration")
+        save_auth_btn.clicked.connect(self._on_save_auth)
+        layout.addWidget(save_auth_btn)
+
+        return widget
+
+    def _on_auth_type_changed(self, index: int):
+        """Handle auth type selection."""
+        self.auth_stack.setCurrentIndex(index)
+
+    # Placeholder methods
     def _on_project_settings(self): pass
     def _on_send_request(self): pass
     def _on_copy_response(self): pass
     def _on_copy_curl(self): pass
+    def _on_refresh_token(self): pass
+    def _on_save_auth(self): pass
 
     def _refresh_projects(self):
         """Reload projects from database."""
