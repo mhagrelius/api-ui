@@ -3,9 +3,10 @@
 import sqlite3
 from typing import Optional
 
-from PySide6.QtCore import Qt, Slot
+import qasync
+from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
-    QMainWindow, QWidget, QVBoxLayout, QHBoxLayout,
+    QApplication, QMainWindow, QWidget, QVBoxLayout, QHBoxLayout,
     QSplitter, QListWidget, QListWidgetItem, QTabWidget,
     QLabel, QPushButton, QLineEdit, QComboBox, QPlainTextEdit,
     QFrame, QStackedWidget, QDialog, QDialogButtonBox,
@@ -351,12 +352,87 @@ class MainWindow(QMainWindow):
         """Handle auth type selection."""
         self.auth_stack.setCurrentIndex(index)
 
-    # Placeholder methods
-    def _on_send_request(self): pass
-    def _on_copy_response(self): pass
-    def _on_copy_curl(self): pass
-    def _on_refresh_token(self): pass
-    def _on_save_auth(self): pass
+    @qasync.asyncSlot()
+    async def _on_send_request(self):
+        """Send the current request."""
+        if not self.current_project:
+            return
+
+        self.send_btn.setEnabled(False)
+        self.send_btn.setText("Sending...")
+
+        try:
+            entry = await self.http_client.send_request(
+                project=self.current_project,
+                method=self.method_combo.currentText(),
+                path=self.path_entry.text(),
+                headers=self._parse_headers(),
+                query_params=self._parse_params(),
+                body=self.body_edit.toPlainText() or None
+            )
+
+            self.session_history.append(entry)
+            self._display_response(entry)
+            self._update_history_list()
+
+        finally:
+            self.send_btn.setEnabled(True)
+            self.send_btn.setText("Send")
+
+    def _on_copy_response(self):
+        """Copy response body to clipboard."""
+        clipboard = QApplication.clipboard()
+        clipboard.setText(self.response_formatted.toPlainText())
+
+    def _on_copy_curl(self):
+        """Copy request as cURL command."""
+        if not self.session_history:
+            return
+        entry = self.session_history[-1]
+        curl_cmd = HttpClient.format_curl(entry)
+        clipboard = QApplication.clipboard()
+        clipboard.setText(curl_cmd)
+
+    @qasync.asyncSlot()
+    async def _on_refresh_token(self):
+        """Manually refresh OAuth2 token."""
+        if not self.current_project:
+            return
+
+        try:
+            token = await self.http_client.fetch_oauth2_token(self.current_project)
+            if token:
+                self.token_status_label.setText(f"Token: {token[:20]}...")
+            else:
+                self.token_status_label.setText("Failed to get token")
+        except Exception as e:
+            self.token_status_label.setText(f"Error: {e}")
+
+    def _on_save_auth(self):
+        """Save auth configuration to current project."""
+        if not self.current_project:
+            return
+
+        index = self.auth_combo.currentIndex()
+        if index == 0:
+            self.current_project.auth_type = "none"
+            self.current_project.auth_config = {}
+        elif index == 1:
+            self.current_project.auth_type = "api_key"
+            self.current_project.auth_config = {
+                "header": self.api_key_header.text(),
+                "value": self.api_key_value.text()
+            }
+        else:
+            self.current_project.auth_type = "oauth2_client_credentials"
+            self.current_project.auth_config = {
+                "token_url": self.oauth2_token_url.text(),
+                "client_id": self.oauth2_client_id.text(),
+                "client_secret": self.oauth2_client_secret.text(),
+                "scope": self.oauth2_scope.text()
+            }
+
+        save_project(self.conn, self.current_project)
 
     def _refresh_projects(self):
         """Reload projects from database."""
@@ -590,5 +666,30 @@ class MainWindow(QMainWindow):
                 params[key.strip()] = value.strip()
         return params
 
-    # Placeholder for _display_response - implemented in Task 11
-    def _display_response(self, entry: SessionHistoryEntry): pass
+    def _display_response(self, entry: SessionHistoryEntry):
+        """Display response in UI."""
+        if entry.error:
+            self.status_label.setText("Error")
+            self.status_label.setStyleSheet("color: #c01c28;")
+            self.response_formatted.setPlainText(entry.error)
+            self.response_raw.setPlainText(entry.error)
+        else:
+            status = entry.status_code
+            self.status_label.setText(str(status))
+
+            if status and 200 <= status < 300:
+                self.status_label.setStyleSheet("color: #2ec27e;")
+            elif status and 400 <= status < 500:
+                self.status_label.setStyleSheet("color: #e5a50a;")
+            else:
+                self.status_label.setStyleSheet("color: #c01c28;")
+
+            self.time_label.setText(f"{entry.elapsed_ms:.0f}ms")
+            self.size_label.setText(f"{len(entry.response_body)} bytes")
+
+            formatted = HttpClient.format_response(entry.response_body)
+            self.response_formatted.setPlainText(formatted)
+            self.response_raw.setPlainText(entry.response_body)
+
+            headers_text = "\n".join(f"{k}: {v}" for k, v in entry.response_headers.items())
+            self.response_headers_view.setPlainText(headers_text)
