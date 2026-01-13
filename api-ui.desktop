@@ -1,9 +1,0 @@
-[Desktop Entry]
-Name=API UI
-Comment=A clean API client for Linux
-Exec=python3 /home/matty/Code/api-ui/api_ui.py
-Icon=network-transmit-receive
-Terminal=false
-Type=Application
-Categories=Development;Network;
-Keywords=api;rest;http;client;postman;
