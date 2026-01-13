@@ -352,7 +352,6 @@ class MainWindow(QMainWindow):
         self.auth_stack.setCurrentIndex(index)
 
     # Placeholder methods
-    def _on_project_settings(self): pass
     def _on_send_request(self): pass
     def _on_copy_response(self): pass
     def _on_copy_curl(self): pass
@@ -367,9 +366,129 @@ class MainWindow(QMainWindow):
             item.setData(Qt.UserRole, project)
             self.projects_list.addItem(item)
 
+    def _on_add_project(self):
+        """Show dialog to create new project."""
+        dialog = QDialog(self)
+        dialog.setWindowTitle("New Project")
+        layout = QVBoxLayout(dialog)
+
+        name_edit = QLineEdit()
+        name_edit.setPlaceholderText("Project name")
+        layout.addWidget(name_edit)
+
+        buttons = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
+        buttons.accepted.connect(dialog.accept)
+        buttons.rejected.connect(dialog.reject)
+        layout.addWidget(buttons)
+
+        if dialog.exec() == QDialog.Accepted:
+            name = name_edit.text().strip()
+            if name:
+                project = Project(name=name)
+                save_project(self.conn, project)
+                self._refresh_projects()
+
+    def _on_project_selected(self, current: QListWidgetItem, previous: QListWidgetItem):
+        """Handle project selection."""
+        if current is None:
+            self.current_project = None
+            return
+
+        self.current_project = current.data(Qt.UserRole)
+
+        # Replace placeholder with main content if needed
+        if self.splitter.widget(1) == self.main_content and isinstance(self.main_content.layout().itemAt(0).widget(), QLabel):
+            self.splitter.replaceWidget(1, self._create_main_content())
+
+        # Load project auth config into form
+        self._load_project_auth()
+        self._refresh_saved_requests()
+        self._update_project_header()
+
+    def _load_project_auth(self):
+        """Load current project's auth config into the form."""
+        if not self.current_project:
+            return
+
+        auth_type = self.current_project.auth_type
+        config = self.current_project.auth_config
+
+        if auth_type == "none":
+            self.auth_combo.setCurrentIndex(0)
+        elif auth_type == "api_key":
+            self.auth_combo.setCurrentIndex(1)
+            self.api_key_header.setText(config.get("header", ""))
+            self.api_key_value.setText(config.get("value", ""))
+        elif auth_type == "oauth2_client_credentials":
+            self.auth_combo.setCurrentIndex(2)
+            self.oauth2_token_url.setText(config.get("token_url", ""))
+            self.oauth2_client_id.setText(config.get("client_id", ""))
+            self.oauth2_client_secret.setText(config.get("client_secret", ""))
+            self.oauth2_scope.setText(config.get("scope", ""))
+
+    def _update_project_header(self):
+        """Update project name and base URL in header."""
+        if self.current_project:
+            self.project_name_label.setText(self.current_project.name)
+            self.base_url_label.setText(self.current_project.base_url or "No base URL")
+
+    def _on_project_settings(self):
+        """Show project settings dialog."""
+        if not self.current_project:
+            return
+
+        dialog = QDialog(self)
+        dialog.setWindowTitle("Project Settings")
+        dialog.setMinimumWidth(400)
+        layout = QFormLayout(dialog)
+
+        name_edit = QLineEdit(self.current_project.name)
+        layout.addRow("Name:", name_edit)
+
+        url_edit = QLineEdit(self.current_project.base_url)
+        url_edit.setPlaceholderText("https://api.example.com")
+        layout.addRow("Base URL:", url_edit)
+
+        # Buttons
+        btn_layout = QHBoxLayout()
+
+        delete_btn = QPushButton("Delete Project")
+        delete_btn.setStyleSheet("color: #c01c28;")
+        btn_layout.addWidget(delete_btn)
+
+        btn_layout.addStretch()
+
+        buttons = QDialogButtonBox(QDialogButtonBox.Save | QDialogButtonBox.Cancel)
+        btn_layout.addWidget(buttons)
+
+        layout.addRow(btn_layout)
+
+        def on_delete():
+            reply = QMessageBox.question(
+                dialog, "Delete Project",
+                f"Delete '{self.current_project.name}'? This cannot be undone.",
+                QMessageBox.Yes | QMessageBox.No
+            )
+            if reply == QMessageBox.Yes:
+                delete_project(self.conn, self.current_project)
+                self.current_project = None
+                self._refresh_projects()
+                self.splitter.replaceWidget(1, self._create_placeholder())
+                dialog.close()
+
+        delete_btn.clicked.connect(on_delete)
+        buttons.accepted.connect(dialog.accept)
+        buttons.rejected.connect(dialog.reject)
+
+        if dialog.exec() == QDialog.Accepted:
+            self.current_project.name = name_edit.text()
+            self.current_project.base_url = url_edit.text()
+            save_project(self.conn, self.current_project)
+            self._refresh_projects()
+            self._update_project_header()
+
     # Placeholder methods - will be implemented in next tasks
-    def _on_add_project(self): pass
-    def _on_project_selected(self, current, previous): pass
+    def _refresh_saved_requests(self): pass
     def _on_save_request(self): pass
     def _on_request_selected(self, current, previous): pass
     def _on_clear_history(self): pass
