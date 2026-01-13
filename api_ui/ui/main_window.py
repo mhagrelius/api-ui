@@ -487,9 +487,108 @@ class MainWindow(QMainWindow):
             self._refresh_projects()
             self._update_project_header()
 
-    # Placeholder methods - will be implemented in next tasks
-    def _refresh_saved_requests(self): pass
-    def _on_save_request(self): pass
-    def _on_request_selected(self, current, previous): pass
-    def _on_clear_history(self): pass
-    def _on_history_selected(self, current, previous): pass
+    def _refresh_saved_requests(self):
+        """Reload saved requests for current project."""
+        self.requests_list.clear()
+        if not self.current_project or self.current_project.id is None:
+            return
+
+        for request in get_requests_by_project(self.conn, self.current_project.id):
+            item = QListWidgetItem(f"{request.method} {request.name}")
+            item.setData(Qt.UserRole, request)
+            self.requests_list.addItem(item)
+
+    def _on_save_request(self):
+        """Save current request."""
+        if not self.current_project or self.current_project.id is None:
+            return
+
+        dialog = QDialog(self)
+        dialog.setWindowTitle("Save Request")
+        layout = QVBoxLayout(dialog)
+
+        name_edit = QLineEdit()
+        name_edit.setPlaceholderText("Request name")
+        layout.addWidget(name_edit)
+
+        buttons = QDialogButtonBox(QDialogButtonBox.Save | QDialogButtonBox.Cancel)
+        buttons.accepted.connect(dialog.accept)
+        buttons.rejected.connect(dialog.reject)
+        layout.addWidget(buttons)
+
+        if dialog.exec() == QDialog.Accepted:
+            name = name_edit.text().strip()
+            if name:
+                request = SavedRequest(
+                    project_id=self.current_project.id,
+                    name=name,
+                    method=self.method_combo.currentText(),
+                    path=self.path_entry.text(),
+                    headers=self._parse_headers(),
+                    query_params=self._parse_params(),
+                    body=self.body_edit.toPlainText()
+                )
+                save_request(self.conn, request)
+                self._refresh_saved_requests()
+
+    def _on_request_selected(self, current: QListWidgetItem, previous: QListWidgetItem):
+        """Load selected saved request into builder."""
+        if current is None:
+            return
+
+        request = current.data(Qt.UserRole)
+        self.method_combo.setCurrentText(request.method)
+        self.path_entry.setText(request.path)
+
+        # Set headers
+        headers_text = "\n".join(f"{k}: {v}" for k, v in request.headers.items())
+        self.headers_edit.setPlainText(headers_text)
+
+        # Set params
+        params_text = "\n".join(f"{k}={v}" for k, v in request.query_params.items())
+        self.params_edit.setPlainText(params_text)
+
+        # Set body
+        self.body_edit.setPlainText(request.body)
+
+    def _on_clear_history(self):
+        """Clear session history."""
+        self.session_history.clear()
+        self._update_history_list()
+
+    def _on_history_selected(self, current: QListWidgetItem, previous: QListWidgetItem):
+        """Load history entry into response view."""
+        if current is None:
+            return
+        entry = current.data(Qt.UserRole)
+        self._display_response(entry)
+
+    def _update_history_list(self):
+        """Update history list in sidebar."""
+        self.history_list.clear()
+        for entry in reversed(self.session_history[-20:]):
+            status = str(entry.status_code) if entry.status_code else "ERR"
+            item = QListWidgetItem(f"{entry.method} {status}")
+            item.setData(Qt.UserRole, entry)
+            self.history_list.addItem(item)
+
+    def _parse_headers(self) -> dict[str, str]:
+        """Parse headers from text edit."""
+        headers = {}
+        for line in self.headers_edit.toPlainText().strip().split("\n"):
+            if ":" in line:
+                key, value = line.split(":", 1)
+                headers[key.strip()] = value.strip()
+        return headers
+
+    def _parse_params(self) -> dict[str, str]:
+        """Parse query params from text edit."""
+        params = {}
+        for line in self.params_edit.toPlainText().strip().split("\n"):
+            if "=" in line:
+                key, value = line.split("=", 1)
+                params[key.strip()] = value.strip()
+        return params
+
+    # Placeholder for _display_response - implemented in Task 11
+    def _display_response(self, entry: SessionHistoryEntry): pass
