@@ -8,3 +8,20 @@ __pycache__/
 dist/
 build/
 .pytest_cache/
+
+# Sensitive files
+.env
+.env.*
+*.env
+.secrets
+credentials.json
+secrets.json
+*.pem
+*.key
+config.local.*
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo

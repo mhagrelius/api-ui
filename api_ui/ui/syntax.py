@@ -11,27 +11,27 @@ class JsonHighlighter(QSyntaxHighlighter):
     def __init__(self, parent=None):
         super().__init__(parent)
 
-        # Define formats
+        # Define formats (colors optimized for dark background)
         self.formats = {}
 
         # String format (green)
         string_format = QTextCharFormat()
-        string_format.setForeground(QColor("#2ec27e"))
+        string_format.setForeground(QColor("#33d17a"))
         self.formats["string"] = string_format
 
-        # Number format (blue)
+        # Number format (yellow)
         number_format = QTextCharFormat()
-        number_format.setForeground(QColor("#1c71d8"))
+        number_format.setForeground(QColor("#f9f06b"))
         self.formats["number"] = number_format
 
-        # Keywords (orange) - true, false, null
+        # Keywords (blue) - true, false, null
         keyword_format = QTextCharFormat()
-        keyword_format.setForeground(QColor("#e5a50a"))
+        keyword_format.setForeground(QColor("#62a0ea"))
         self.formats["keyword"] = keyword_format
 
-        # Property names (purple)
+        # Property names (purple-pink)
         property_format = QTextCharFormat()
-        property_format.setForeground(QColor("#9141ac"))
+        property_format.setForeground(QColor("#c061cb"))
         self.formats["property"] = property_format
 
         # Define patterns

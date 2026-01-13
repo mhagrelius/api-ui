@@ -20,6 +20,10 @@ from ..database import (
 )
 from ..http_client import HttpClient
 from .syntax import JsonHighlighter
+from .theme import (
+    icon, create_icon_button, create_section_title,
+    create_title_label, create_subtitle_label, ADWAITA_DARK
+)
 
 
 class MainWindow(QMainWindow):
@@ -62,19 +66,19 @@ class MainWindow(QMainWindow):
     def _create_sidebar(self) -> QWidget:
         """Create the sidebar with projects, requests, and history."""
         sidebar = QWidget()
-        sidebar.setFixedWidth(280)
+        sidebar.setObjectName("sidebar")
+        sidebar.setFixedWidth(260)
         layout = QVBoxLayout(sidebar)
-        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setContentsMargins(12, 16, 12, 12)
         layout.setSpacing(0)
 
         # Projects section
         projects_header = QHBoxLayout()
-        projects_label = QLabel("Projects")
-        projects_label.setStyleSheet("font-weight: bold; padding: 8px;")
+        projects_header.setContentsMargins(0, 0, 0, 8)
+        projects_label = create_section_title("Projects")
         projects_header.addWidget(projects_label)
         projects_header.addStretch()
-        add_project_btn = QPushButton("+")
-        add_project_btn.setFixedSize(28, 28)
+        add_project_btn = create_icon_button("list-add-symbolic", "New Project")
         add_project_btn.clicked.connect(self._on_add_project)
         projects_header.addWidget(add_project_btn)
         layout.addLayout(projects_header)
@@ -83,17 +87,13 @@ class MainWindow(QMainWindow):
         self.projects_list.currentItemChanged.connect(self._on_project_selected)
         layout.addWidget(self.projects_list, 1)
 
-        # Separator
-        layout.addWidget(self._create_separator())
-
         # Saved Requests section
         requests_header = QHBoxLayout()
-        requests_label = QLabel("Saved Requests")
-        requests_label.setStyleSheet("font-weight: bold; padding: 8px;")
+        requests_header.setContentsMargins(0, 20, 0, 8)
+        requests_label = create_section_title("Saved Requests")
         requests_header.addWidget(requests_label)
         requests_header.addStretch()
-        save_request_btn = QPushButton("Save")
-        save_request_btn.setFixedSize(40, 28)
+        save_request_btn = create_icon_button("document-save-symbolic", "Save Request")
         save_request_btn.clicked.connect(self._on_save_request)
         requests_header.addWidget(save_request_btn)
         layout.addLayout(requests_header)
@@ -102,17 +102,13 @@ class MainWindow(QMainWindow):
         self.requests_list.currentItemChanged.connect(self._on_request_selected)
         layout.addWidget(self.requests_list, 1)
 
-        # Separator
-        layout.addWidget(self._create_separator())
-
         # History section
         history_header = QHBoxLayout()
-        history_label = QLabel("History")
-        history_label.setStyleSheet("font-weight: bold; padding: 8px;")
+        history_header.setContentsMargins(0, 20, 0, 8)
+        history_label = create_section_title("History")
         history_header.addWidget(history_label)
         history_header.addStretch()
-        clear_history_btn = QPushButton("Clear")
-        clear_history_btn.setFixedSize(40, 28)
+        clear_history_btn = create_icon_button("edit-clear-all-symbolic", "Clear History")
         clear_history_btn.clicked.connect(self._on_clear_history)
         history_header.addWidget(clear_history_btn)
         layout.addLayout(history_header)
@@ -136,12 +132,13 @@ class MainWindow(QMainWindow):
         layout = QVBoxLayout(widget)
         layout.setAlignment(Qt.AlignCenter)
 
-        label = QLabel("Select a Project")
-        label.setStyleSheet("font-size: 18px; color: gray;")
+        label = create_title_label("Select a Project")
+        label.setStyleSheet(f"font-size: 18px; color: {ADWAITA_DARK.fg_secondary};")
+        label.setAlignment(Qt.AlignCenter)
         layout.addWidget(label)
 
-        sublabel = QLabel("Choose a project from the sidebar or create a new one")
-        sublabel.setStyleSheet("color: gray;")
+        sublabel = create_subtitle_label("Choose a project from the sidebar or create a new one")
+        sublabel.setAlignment(Qt.AlignCenter)
         layout.addWidget(sublabel)
 
         return widget
@@ -150,26 +147,26 @@ class MainWindow(QMainWindow):
         """Create the main content area with Request and Auth tabs."""
         widget = QWidget()
         layout = QVBoxLayout(widget)
-        layout.setContentsMargins(12, 12, 12, 12)
+        layout.setContentsMargins(24, 20, 24, 20)
+        layout.setSpacing(16)
 
         # Project header
         header = QHBoxLayout()
-        self.project_name_label = QLabel()
-        self.project_name_label.setStyleSheet("font-size: 16px; font-weight: bold;")
-        header.addWidget(self.project_name_label)
+        header.setSpacing(12)
 
-        self.base_url_label = QLabel()
-        self.base_url_label.setStyleSheet("color: gray;")
-        header.addWidget(self.base_url_label)
+        self.project_name_label = create_title_label("")
+        header.addWidget(self.project_name_label, 0, Qt.AlignmentFlag.AlignBaseline)
+
+        self.base_url_label = create_subtitle_label("")
+        header.addWidget(self.base_url_label, 0, Qt.AlignmentFlag.AlignBaseline)
 
         header.addStretch()
 
-        settings_btn = QPushButton("Settings")
+        settings_btn = create_icon_button("preferences-system-symbolic", "Project Settings")
         settings_btn.clicked.connect(self._on_project_settings)
         header.addWidget(settings_btn)
 
         layout.addLayout(header)
-        layout.addWidget(self._create_separator())
 
         # Main tabs
         self.main_tabs = QTabWidget()
@@ -189,9 +186,12 @@ class MainWindow(QMainWindow):
         """Create the request builder tab."""
         widget = QWidget()
         layout = QVBoxLayout(widget)
+        layout.setContentsMargins(0, 16, 0, 0)
+        layout.setSpacing(16)
 
         # Method + Path + Send row
         request_row = QHBoxLayout()
+        request_row.setSpacing(8)
 
         self.method_combo = QComboBox()
         self.method_combo.addItems(["GET", "POST", "PUT", "PATCH", "DELETE"])
@@ -199,11 +199,13 @@ class MainWindow(QMainWindow):
         request_row.addWidget(self.method_combo)
 
         self.path_entry = QLineEdit()
-        self.path_entry.setPlaceholderText("/path/to/endpoint")
+        self.path_entry.setPlaceholderText("/api/endpoint")
         request_row.addWidget(self.path_entry)
 
         self.send_btn = QPushButton("Send")
-        self.send_btn.setStyleSheet("background-color: #1c71d8; color: white; padding: 6px 16px;")
+        self.send_btn.setIcon(icon("document-send-symbolic"))
+        self.send_btn.setProperty("accent", True)
+        self.send_btn.setFixedWidth(100)
         self.send_btn.clicked.connect(self._on_send_request)
         request_row.addWidget(self.send_btn)
 
@@ -211,52 +213,52 @@ class MainWindow(QMainWindow):
 
         # Request details tabs
         self.request_tabs = QTabWidget()
-        self.request_tabs.setMaximumHeight(200)
+        self.request_tabs.setMaximumHeight(180)
 
         # Headers tab
         self.headers_edit = QPlainTextEdit()
-        self.headers_edit.setPlaceholderText("Header-Name: value\nAnother-Header: value")
+        self.headers_edit.setPlaceholderText("Content-Type: application/json\nAuthorization: Bearer token")
         self.request_tabs.addTab(self.headers_edit, "Headers")
 
         # Query Params tab
         self.params_edit = QPlainTextEdit()
-        self.params_edit.setPlaceholderText("param=value\nanother=value")
-        self.request_tabs.addTab(self.params_edit, "Query Params")
+        self.params_edit.setPlaceholderText("page=1\nlimit=10")
+        self.request_tabs.addTab(self.params_edit, "Params")
 
         # Body tab
         self.body_edit = QPlainTextEdit()
-        self.body_edit.setPlaceholderText('{"key": "value"}')
+        self.body_edit.setPlaceholderText('{\n  "key": "value"\n}')
         self.body_highlighter = JsonHighlighter(self.body_edit.document())
         self.request_tabs.addTab(self.body_edit, "Body")
 
         layout.addWidget(self.request_tabs)
 
-        # Response section
+        # Response section header
         response_header = QHBoxLayout()
-        response_label = QLabel("Response")
-        response_label.setStyleSheet("font-weight: bold;")
-        response_header.addWidget(response_label)
+        response_header.setSpacing(12)
+
+        response_label = create_section_title("Response")
+        response_header.addWidget(response_label, 0, Qt.AlignmentFlag.AlignBaseline)
 
         self.status_label = QLabel()
-        response_header.addWidget(self.status_label)
+        self.status_label.setObjectName("statusLabel")
+        response_header.addWidget(self.status_label, 0, Qt.AlignmentFlag.AlignBaseline)
 
-        self.time_label = QLabel()
-        self.time_label.setStyleSheet("color: gray;")
-        response_header.addWidget(self.time_label)
+        self.time_label = create_subtitle_label("")
+        response_header.addWidget(self.time_label, 0, Qt.AlignmentFlag.AlignBaseline)
 
-        self.size_label = QLabel()
-        self.size_label.setStyleSheet("color: gray;")
-        response_header.addWidget(self.size_label)
+        self.size_label = create_subtitle_label("")
+        response_header.addWidget(self.size_label, 0, Qt.AlignmentFlag.AlignBaseline)
 
         response_header.addStretch()
 
-        copy_btn = QPushButton("Copy")
+        copy_btn = create_icon_button("edit-copy-symbolic", "Copy Response")
         copy_btn.clicked.connect(self._on_copy_response)
-        response_header.addWidget(copy_btn)
+        response_header.addWidget(copy_btn, 0, Qt.AlignmentFlag.AlignVCenter)
 
-        curl_btn = QPushButton("cURL")
+        curl_btn = create_icon_button("utilities-terminal-symbolic", "Copy as cURL")
         curl_btn.clicked.connect(self._on_copy_curl)
-        response_header.addWidget(curl_btn)
+        response_header.addWidget(curl_btn, 0, Qt.AlignmentFlag.AlignVCenter)
 
         layout.addLayout(response_header)
 
@@ -284,15 +286,18 @@ class MainWindow(QMainWindow):
         """Create the auth configuration tab."""
         widget = QWidget()
         layout = QVBoxLayout(widget)
+        layout.setContentsMargins(0, 16, 0, 0)
+        layout.setSpacing(16)
 
         # Auth type selector
         auth_row = QHBoxLayout()
-        auth_row.addWidget(QLabel("Auth Type:"))
+        auth_type_label = QLabel("Auth Type:")
+        auth_row.addWidget(auth_type_label, 0, Qt.AlignmentFlag.AlignVCenter)
 
         self.auth_combo = QComboBox()
         self.auth_combo.addItems(["None", "API Key", "OAuth2 Client Credentials"])
         self.auth_combo.currentIndexChanged.connect(self._on_auth_type_changed)
-        auth_row.addWidget(self.auth_combo)
+        auth_row.addWidget(self.auth_combo, 0, Qt.AlignmentFlag.AlignVCenter)
         auth_row.addStretch()
 
         layout.addLayout(auth_row)
@@ -306,6 +311,9 @@ class MainWindow(QMainWindow):
         # API Key form
         api_key_widget = QWidget()
         api_key_layout = QFormLayout(api_key_widget)
+        api_key_layout.setLabelAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+        api_key_layout.setSpacing(12)
+        api_key_layout.setContentsMargins(0, 12, 0, 0)
         self.api_key_header = QLineEdit()
         self.api_key_header.setPlaceholderText("X-API-Key")
         api_key_layout.addRow("Header Name:", self.api_key_header)
@@ -317,6 +325,9 @@ class MainWindow(QMainWindow):
         # OAuth2 form
         oauth2_widget = QWidget()
         oauth2_layout = QFormLayout(oauth2_widget)
+        oauth2_layout.setLabelAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+        oauth2_layout.setSpacing(12)
+        oauth2_layout.setContentsMargins(0, 12, 0, 0)
         self.oauth2_token_url = QLineEdit()
         self.oauth2_token_url.setPlaceholderText("https://auth.example.com/oauth/token")
         oauth2_layout.addRow("Token URL:", self.oauth2_token_url)
@@ -343,6 +354,7 @@ class MainWindow(QMainWindow):
         # Save button
         layout.addStretch()
         save_auth_btn = QPushButton("Save Auth Configuration")
+        save_auth_btn.setProperty("accent", True)
         save_auth_btn.clicked.connect(self._on_save_auth)
         layout.addWidget(save_auth_btn)
 
@@ -402,7 +414,7 @@ class MainWindow(QMainWindow):
         try:
             token = await self.http_client.fetch_oauth2_token(self.current_project)
             if token:
-                self.token_status_label.setText(f"Token: {token[:20]}...")
+                self.token_status_label.setText("Token acquired")
             else:
                 self.token_status_label.setText("Failed to get token")
         except Exception as e:
@@ -446,7 +458,10 @@ class MainWindow(QMainWindow):
         """Show dialog to create new project."""
         dialog = QDialog(self)
         dialog.setWindowTitle("New Project")
+        dialog.setMinimumWidth(350)
         layout = QVBoxLayout(dialog)
+        layout.setSpacing(16)
+        layout.setContentsMargins(20, 20, 20, 20)
 
         name_edit = QLineEdit()
         name_edit.setPlaceholderText("Project name")
@@ -474,7 +489,10 @@ class MainWindow(QMainWindow):
 
         # Replace placeholder with main content if needed
         if self.splitter.widget(1) == self.main_content and isinstance(self.main_content.layout().itemAt(0).widget(), QLabel):
-            self.splitter.replaceWidget(1, self._create_main_content())
+            old_widget = self.main_content
+            self.main_content = self._create_main_content()
+            self.splitter.replaceWidget(1, self.main_content)
+            old_widget.deleteLater()
 
         # Load project auth config into form
         self._load_project_auth()
@@ -517,6 +535,9 @@ class MainWindow(QMainWindow):
         dialog.setWindowTitle("Project Settings")
         dialog.setMinimumWidth(400)
         layout = QFormLayout(dialog)
+        layout.setLabelAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+        layout.setSpacing(12)
+        layout.setContentsMargins(20, 20, 20, 20)
 
         name_edit = QLineEdit(self.current_project.name)
         layout.addRow("Name:", name_edit)
@@ -529,7 +550,7 @@ class MainWindow(QMainWindow):
         btn_layout = QHBoxLayout()
 
         delete_btn = QPushButton("Delete Project")
-        delete_btn.setStyleSheet("color: #c01c28;")
+        delete_btn.setProperty("destructive", True)
         btn_layout.addWidget(delete_btn)
 
         btn_layout.addStretch()
@@ -549,7 +570,10 @@ class MainWindow(QMainWindow):
                 delete_project(self.conn, self.current_project)
                 self.current_project = None
                 self._refresh_projects()
-                self.splitter.replaceWidget(1, self._create_placeholder())
+                old_widget = self.main_content
+                self.main_content = self._create_placeholder()
+                self.splitter.replaceWidget(1, self.main_content)
+                old_widget.deleteLater()
                 dialog.close()
 
         delete_btn.clicked.connect(on_delete)
@@ -581,7 +605,10 @@ class MainWindow(QMainWindow):
 
         dialog = QDialog(self)
         dialog.setWindowTitle("Save Request")
+        dialog.setMinimumWidth(350)
         layout = QVBoxLayout(dialog)
+        layout.setSpacing(16)
+        layout.setContentsMargins(20, 20, 20, 20)
 
         name_edit = QLineEdit()
         name_edit.setPlaceholderText("Request name")
@@ -670,7 +697,7 @@ class MainWindow(QMainWindow):
         """Display response in UI."""
         if entry.error:
             self.status_label.setText("Error")
-            self.status_label.setStyleSheet("color: #c01c28;")
+            self.status_label.setStyleSheet(f"color: {ADWAITA_DARK.error};")
             self.response_formatted.setPlainText(entry.error)
             self.response_raw.setPlainText(entry.error)
         else:
@@ -678,11 +705,11 @@ class MainWindow(QMainWindow):
             self.status_label.setText(str(status))
 
             if status and 200 <= status < 300:
-                self.status_label.setStyleSheet("color: #2ec27e;")
+                self.status_label.setStyleSheet(f"color: {ADWAITA_DARK.success};")
             elif status and 400 <= status < 500:
-                self.status_label.setStyleSheet("color: #e5a50a;")
+                self.status_label.setStyleSheet(f"color: {ADWAITA_DARK.warning};")
             else:
-                self.status_label.setStyleSheet("color: #c01c28;")
+                self.status_label.setStyleSheet(f"color: {ADWAITA_DARK.error};")
 
             self.time_label.setText(f"{entry.elapsed_ms:.0f}ms")
             self.size_label.setText(f"{len(entry.response_body)} bytes")

@@ -129,8 +129,10 @@ class HttpClient:
                 history_entry.response_body = response.text
                 history_entry.elapsed_ms = elapsed
 
-        except Exception as e:
-            history_entry.error = str(e)
+        except httpx.TimeoutException as e:
+            history_entry.error = f"Request timed out: {e}"
+        except httpx.RequestError as e:
+            history_entry.error = f"Request failed: {e}"
 
         return history_entry
 
