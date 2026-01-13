@@ -145,6 +145,150 @@ class MainWindow(QMainWindow):
 
         return widget
 
+    def _create_main_content(self) -> QWidget:
+        """Create the main content area with Request and Auth tabs."""
+        widget = QWidget()
+        layout = QVBoxLayout(widget)
+        layout.setContentsMargins(12, 12, 12, 12)
+
+        # Project header
+        header = QHBoxLayout()
+        self.project_name_label = QLabel()
+        self.project_name_label.setStyleSheet("font-size: 16px; font-weight: bold;")
+        header.addWidget(self.project_name_label)
+
+        self.base_url_label = QLabel()
+        self.base_url_label.setStyleSheet("color: gray;")
+        header.addWidget(self.base_url_label)
+
+        header.addStretch()
+
+        settings_btn = QPushButton("Settings")
+        settings_btn.clicked.connect(self._on_project_settings)
+        header.addWidget(settings_btn)
+
+        layout.addLayout(header)
+        layout.addWidget(self._create_separator())
+
+        # Main tabs
+        self.main_tabs = QTabWidget()
+        layout.addWidget(self.main_tabs)
+
+        # Request tab
+        request_tab = self._create_request_tab()
+        self.main_tabs.addTab(request_tab, "Request")
+
+        # Auth tab
+        auth_tab = self._create_auth_tab()
+        self.main_tabs.addTab(auth_tab, "Auth")
+
+        return widget
+
+    def _create_request_tab(self) -> QWidget:
+        """Create the request builder tab."""
+        widget = QWidget()
+        layout = QVBoxLayout(widget)
+
+        # Method + Path + Send row
+        request_row = QHBoxLayout()
+
+        self.method_combo = QComboBox()
+        self.method_combo.addItems(["GET", "POST", "PUT", "PATCH", "DELETE"])
+        self.method_combo.setFixedWidth(100)
+        request_row.addWidget(self.method_combo)
+
+        self.path_entry = QLineEdit()
+        self.path_entry.setPlaceholderText("/path/to/endpoint")
+        request_row.addWidget(self.path_entry)
+
+        self.send_btn = QPushButton("Send")
+        self.send_btn.setStyleSheet("background-color: #1c71d8; color: white; padding: 6px 16px;")
+        self.send_btn.clicked.connect(self._on_send_request)
+        request_row.addWidget(self.send_btn)
+
+        layout.addLayout(request_row)
+
+        # Request details tabs
+        self.request_tabs = QTabWidget()
+        self.request_tabs.setMaximumHeight(200)
+
+        # Headers tab
+        self.headers_edit = QPlainTextEdit()
+        self.headers_edit.setPlaceholderText("Header-Name: value\nAnother-Header: value")
+        self.request_tabs.addTab(self.headers_edit, "Headers")
+
+        # Query Params tab
+        self.params_edit = QPlainTextEdit()
+        self.params_edit.setPlaceholderText("param=value\nanother=value")
+        self.request_tabs.addTab(self.params_edit, "Query Params")
+
+        # Body tab
+        self.body_edit = QPlainTextEdit()
+        self.body_edit.setPlaceholderText('{"key": "value"}')
+        self.body_highlighter = JsonHighlighter(self.body_edit.document())
+        self.request_tabs.addTab(self.body_edit, "Body")
+
+        layout.addWidget(self.request_tabs)
+
+        # Response section
+        response_header = QHBoxLayout()
+        response_label = QLabel("Response")
+        response_label.setStyleSheet("font-weight: bold;")
+        response_header.addWidget(response_label)
+
+        self.status_label = QLabel()
+        response_header.addWidget(self.status_label)
+
+        self.time_label = QLabel()
+        self.time_label.setStyleSheet("color: gray;")
+        response_header.addWidget(self.time_label)
+
+        self.size_label = QLabel()
+        self.size_label.setStyleSheet("color: gray;")
+        response_header.addWidget(self.size_label)
+
+        response_header.addStretch()
+
+        copy_btn = QPushButton("Copy")
+        copy_btn.clicked.connect(self._on_copy_response)
+        response_header.addWidget(copy_btn)
+
+        curl_btn = QPushButton("cURL")
+        curl_btn.clicked.connect(self._on_copy_curl)
+        response_header.addWidget(curl_btn)
+
+        layout.addLayout(response_header)
+
+        # Response tabs
+        self.response_tabs = QTabWidget()
+
+        self.response_formatted = QPlainTextEdit()
+        self.response_formatted.setReadOnly(True)
+        self.response_highlighter = JsonHighlighter(self.response_formatted.document())
+        self.response_tabs.addTab(self.response_formatted, "Formatted")
+
+        self.response_raw = QPlainTextEdit()
+        self.response_raw.setReadOnly(True)
+        self.response_tabs.addTab(self.response_raw, "Raw")
+
+        self.response_headers_view = QPlainTextEdit()
+        self.response_headers_view.setReadOnly(True)
+        self.response_tabs.addTab(self.response_headers_view, "Headers")
+
+        layout.addWidget(self.response_tabs)
+
+        return widget
+
+    # Placeholder methods for request panel
+    def _create_auth_tab(self) -> QWidget:
+        """Placeholder for auth tab - implemented in Task 8."""
+        return QWidget()
+
+    def _on_project_settings(self): pass
+    def _on_send_request(self): pass
+    def _on_copy_response(self): pass
+    def _on_copy_curl(self): pass
+
     def _refresh_projects(self):
         """Reload projects from database."""
         self.projects_list.clear()
