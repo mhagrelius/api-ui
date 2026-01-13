@@ -1,0 +1,26 @@
+[build-system]
+requires = ["setuptools>=61.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "api-ui"
+version = "1.0.0"
+description = "A clean cross-platform API client"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = [
+    "PySide6>=6.6.0",
+    "httpx[http2]>=0.27.0",
+    "qasync>=0.27.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pyinstaller>=6.0.0",
+]
+
+[project.scripts]
+api-ui = "api_ui.main:main"
+
+[project.gui-scripts]
+api-ui-gui = "api_ui.main:main"
